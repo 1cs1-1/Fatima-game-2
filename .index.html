@@ -1,0 +1,257 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fatima's Impossible Challenge</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:linear-gradient(145deg,#17132e,#302052);
+ color:white;font-family:Tahoma,Arial;text-align:center;
+ min-height:100vh;display:flex;justify-content:center;
+ align-items:center;padding:12px;
+}
+.game{width:100%;max-width:390px}
+h2{color:#ffcf70;margin:8px}
+.stats{display:flex;justify-content:space-around;margin:12px}
+.stat{background:#ffffff18;padding:10px 18px;border-radius:12px}
+canvas{
+ width:100%;height:auto;display:block;
+ border:3px solid #9e78c7;border-radius:18px;
+ background:#211d39;touch-action:none;
+}
+.controls{display:flex;justify-content:center;gap:12px;margin:14px}
+button{
+ border:0;border-radius:14px;padding:14px 20px;
+ font-size:19px;font-weight:bold;
+ background:#a878e8;color:white;cursor:pointer;
+ touch-action:manipulation;
+}
+button:active{transform:scale(.94)}
+.jump{background:#f0a64c}
+#overlay{
+ position:fixed;inset:0;background:#100c20eF;
+ display:flex;align-items:center;justify-content:center;
+ padding:20px;z-index:5;
+}
+.panel{
+ background:#30234c;border:2px solid #a878e8;
+ border-radius:25px;padding:28px 20px;
+ width:100%;max-width:340px;
+}
+.panel h1{color:#ffcf70}
+.panel p{line-height:1.9}
+.hidden{display:none!important}
+.small{font-size:12px;color:#c8b7dc}
+</style>
+</head>
+<body>
+<div class="game">
+ <h2>🏆 Fatima's Impossible Challenge</h2>
+ <div class="stats">
+  <div class="stat">⭐ النقاط: <b id="score">0</b></div>
+  <div class="stat">🪙 العملات: <b id="coins">0</b></div>
+ </div>
+ <canvas id="c" width="360" height="600"></canvas>
+ <div class="controls">
+  <button onclick="move(-1)">⬅️</button>
+  <button class="jump" onclick="jump()">اقفزي! ⬆️</button>
+  <button onclick="move(1)">➡️</button>
+ </div>
+ <p class="small">تحركي بين المسارات واجمعي العملات وابتعدي عن الصخور!</p>
+</div>
+
+<div id="overlay">
+ <div class="panel">
+  <h1 id="title">🎮 فاطمة ضد التحدي</h1>
+  <p id="message">
+   مستعدة تثبتين شطارتج؟ 😏<br>
+   اجمعي العملات واهربي من الصخور!
+   <br>عندج ثلاث مسارات، والقفز ينقذج.
+  </p>
+  <button onclick="start()">ابدئي اللعب 🚀</button>
+ </div>
+</div>
+
+<script>
+const canvas=document.getElementById("c");
+const ctx=canvas.getContext("2d");
+const scoreEl=document.getElementById("score");
+const coinsEl=document.getElementById("coins");
+const overlay=document.getElementById("overlay");
+const titleEl=document.getElementById("title");
+const messageEl=document.getElementById("message");
+
+const lanes=[80,180,280];
+let playerLane=1;
+let playerX=180;
+let obstacles=[];
+let treasures=[];
+let score=0,coins=0;
+let running=false;
+let last=0,spawn=0,coinSpawn=0;
+let elapsed=0,jumpTime=0;
+let speed=240;
+
+function move(dir){
+ if(!running)return;
+ playerLane=Math.max(0,Math.min(2,playerLane+dir));
+}
+function jump(){
+ if(running && jumpTime<=0) jumpTime=0.55;
+}
+
+document.addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft"||e.key==="a")move(-1);
+ if(e.key==="ArrowRight"||e.key==="d")move(1);
+ if(e.key===" "||e.key==="ArrowUp")jump();
+});
+
+function start(){
+ obstacles=[];treasures=[];
+ score=0;coins=0;elapsed=0;speed=240;
+ spawn=0;coinSpawn=0;jumpTime=0;
+ playerLane=1;playerX=180;
+ running=true;
+ overlay.classList.add("hidden");
+ last=performance.now();
+ requestAnimationFrame(loop);
+}
+
+function endGame(){
+ running=false;
+ overlay.classList.remove("hidden");
+ titleEl.textContent="😂 انتهى التحدي يا فاطمة!";
+ messageEl.innerHTML=
+ `نتيجتج: <b>${score}</b> نقطة ⭐<br>
+ جمعتي ${coins} عملة 🪙<br><br>
+ لا تزعلين فطومة، هاي مجرد لعبة! ❤️<br>
+ أكو واحد يريد يشوف ضحكتج ترجع.`;
+}
+
+function addObstacle(){
+ // الخوارزمية السرية: تميل لاختيار المسار الذي تسير فيه فاطمة.
+ let lane;
+ if(Math.random()<0.72) lane=playerLane;
+ else lane=Math.floor(Math.random()*3);
+ obstacles.push({lane,y:-45,size:27});
+}
+
+function addCoin(){
+ let lane=Math.floor(Math.random()*3);
+ treasures.push({lane,y:-30});
+}
+
+function drawBackground(){
+ ctx.fillStyle="#211d39";
+ ctx.fillRect(0,0,360,600);
+ // أرضية المسارات
+ ctx.fillStyle="#292443";
+ ctx.fillRect(27,0,306,600);
+ // فواصل المسارات
+ ctx.strokeStyle="#78669a";
+ ctx.lineWidth=2;
+ ctx.setLineDash([18,15]);
+ ctx.beginPath();
+ ctx.moveTo(130,0);ctx.lineTo(130,600);
+ ctx.moveTo(230,0);ctx.lineTo(230,600);
+ ctx.stroke();
+ ctx.setLineDash([]);
+ // نجوم
+ for(let i=0;i<15;i++){
+  let x=(i*79)%350+5;
+  let y=(i*137+elapsed*25)%590;
+  ctx.fillStyle="#ffffff55";
+  ctx.fillRect(x,y,2,2);
+ }
+}
+
+function drawPlayer(){
+ playerX+=(lanes[playerLane]-playerX)*0.22;
+ let lift=jumpTime>0 ? Math.sin((0.55-jumpTime)/0.55*Math.PI)*75:0;
+ let y=490-lift;
+ // ظل
+ ctx.fillStyle="#00000055";
+ ctx.beginPath();ctx.ellipse(playerX,515,23,8,0,0,Math.PI*2);ctx.fill();
+ // الشخصية
+ ctx.font="43px Arial";
+ ctx.textAlign="center";
+ ctx.fillText("🏃🏻‍♀️",playerX,y);
+}
+
+function drawObjects(){
+ obstacles.forEach(o=>{
+  ctx.font="34px Arial";
+  ctx.textAlign="center";
+  ctx.fillText("🪨",lanes[o.lane],o.y);
+ });
+ treasures.forEach(t=>{
+  ctx.font="25px Arial";
+  ctx.textAlign="center";
+  ctx.fillText("🪙",lanes[t.lane],t.y);
+ });
+}
+
+function update(dt){
+ elapsed+=dt;
+ speed=Math.min(420,240+elapsed*9);
+ let interval=Math.max(0.48,0.95-elapsed*0.008);
+ spawn+=dt;
+ coinSpawn+=dt;
+ if(spawn>interval){
+  spawn=0;addObstacle();
+ }
+ if(coinSpawn>1.15){
+  coinSpawn=0;addCoin();
+ }
+ if(jumpTime>0)jumpTime-=dt;
+
+ obstacles.forEach(o=>o.y+=speed*dt);
+ treasures.forEach(t=>t.y+=speed*dt);
+
+ // جمع العملات
+ treasures=treasures.filter(t=>{
+  if(t.lane===playerLane && t.y>450 && t.y<525){
+   coins++;score+=10;
+   coinsEl.textContent=coins;
+   return false;
+  }
+  return t.y<640;
+ });
+
+ // الاصطدام
+ for(const o of obstacles){
+  if(o.lane===playerLane && o.y>450 && o.y<525 && jumpTime<=0){
+   endGame();return;
+  }
+ }
+ obstacles=obstacles.filter(o=>o.y<650);
+ score+=Math.floor(dt*2);
+ scoreEl.textContent=score;
+}
+
+function draw(){
+ drawBackground();
+ drawObjects();
+ drawPlayer();
+ // خط النهاية البصري
+ ctx.fillStyle="#ffffff99";
+ ctx.font="12px Tahoma";
+ ctx.textAlign="center";
+ ctx.fillText("اجمعي العملات وواصلي الركض!",180,28);
+}
+
+function loop(now){
+ if(!running)return;
+ let dt=Math.min((now-last)/1000,0.04);
+ last=now;
+ update(dt);
+ draw();
+ if(running)requestAnimationFrame(loop);
+}
+draw();
+</script>
+</body>
+</html>
